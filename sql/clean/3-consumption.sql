@@ -3,64 +3,67 @@ TRUNCATE TABLE
     clean.consommation_evry
 CASCADE;
 
--- Paris source values are treated as Wh/day and converted to kWh/day.
-WITH source_values AS (
-    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY nb_kw_jour)
-        AS median_value
-    FROM stage.consommation_paris
-    WHERE nb_kw_jour > 0
-)
+-- S1 Paris: normalize postal code 750050 -> 75005 and convert Wh/day -> kWh/day (/ 1000)
 INSERT INTO clean.consommation_paris (
     id_adr,
     numero,
     nom_rue,
     code_postal,
-    nb_kw_jour
+    nb_kw_jour,
+    source_code_postal,
+    source_nb_kw_jour,
+    unit_status
 )
 SELECT
-    id_adr,
-    numero,
-    stage.normalize_text(nom_rue),
+    s.id_adr,
+    s.numero,
+    stage.normalize_text(s.nom_rue),
     CASE
-        WHEN code_postal BETWEEN 75000 AND 75999 THEN code_postal
-        WHEN code_postal::text LIKE '7500%' THEN
-            LEFT(code_postal::text, 5)::integer
+        WHEN REGEXP_REPLACE(COALESCE(r."Code_Postal", ''), '[^0-9]', '', 'g') ~ '^75[0-9]{3}'
+        THEN LEFT(REGEXP_REPLACE(r."Code_Postal", '[^0-9]', '', 'g'), 5)::integer
+        ELSE s.code_postal
     END,
-    COALESCE(
-        CASE WHEN nb_kw_jour > 0 THEN nb_kw_jour / 1000 END,
-        source_values.median_value / 1000
-    )
-FROM stage.consommation_paris
-CROSS JOIN source_values
-WHERE id_adr IS NOT NULL;
+    ROUND(s.nb_kw_jour / 1000.0, 6),
+    r."Code_Postal",
+    r."NB_KW_Jour",
+    'assumed'
+FROM stage.consommation_paris AS s
+JOIN raw.consommation_paris AS r
+    ON NULLIF(TRIM(r."ID_Adr"), '') = s.id_adr
+WHERE s.id_adr IS NOT NULL;
 
-WITH source_values AS (
-    SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY nb_kw_jour)
-        AS median_value
+-- S2 Evry: normalize postal codes (9100000, 910000, 91000a -> 91000) and impute missing kWh/day with S2 median
+WITH s2_stats AS (
+    SELECT
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY nb_kw_jour)::numeric AS median_kw
     FROM stage.consommation_evry
-    WHERE nb_kw_jour > 0
+    WHERE nb_kw_jour IS NOT NULL
 )
 INSERT INTO clean.consommation_evry (
     id_adr,
     numero,
     nom_rue,
     code_postal,
-    nb_kw_jour
+    nb_kw_jour,
+    source_code_postal,
+    source_nb_kw_jour,
+    unit_status
 )
 SELECT
-    id_adr,
-    numero,
-    stage.normalize_text(nom_rue),
+    s.id_adr,
+    s.numero,
+    stage.normalize_text(s.nom_rue),
     CASE
-        WHEN code_postal BETWEEN 91000 AND 91999 THEN code_postal
-        WHEN code_postal::text LIKE '91%' THEN
-            LEFT(code_postal::text, 5)::integer
-        WHEN code_postal IS NULL THEN 91000
+        WHEN REGEXP_REPLACE(COALESCE(r."Code_Postal", ''), '[^0-9]', '', 'g') ~ '^91000'
+        THEN 91000
+        ELSE s.code_postal
     END,
-    COALESCE(
-        CASE WHEN nb_kw_jour > 0 THEN nb_kw_jour END,
-        source_values.median_value
-    )
-FROM stage.consommation_evry
-CROSS JOIN source_values
-WHERE id_adr IS NOT NULL;
+    COALESCE(s.nb_kw_jour, ROUND(s2_stats.median_kw, 6)),
+    r."Code_Postal",
+    r."NB_KW_Jour",
+    'assumed'
+FROM stage.consommation_evry AS s
+JOIN raw.consommation_evry AS r
+    ON NULLIF(TRIM(r."ID_Adr"), '') = s.id_adr
+CROSS JOIN s2_stats
+WHERE s.id_adr IS NOT NULL;

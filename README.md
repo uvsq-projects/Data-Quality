@@ -1,222 +1,78 @@
-# Data Quality Pipeline
+# Energy Data Quality Pipeline
 
-This project loads the S1-S4 CSV sources into PostgreSQL, maps them into
-typed tables, cleans the data, computes quality metrics, and builds the target
-tables. Python is used for database access, CSV loading, and inspection;
-database transformations are kept in SQL files.
+An Airflow and PostgreSQL project for assessing and improving energy-consumption data from Paris and Évry-Courcouronnes. It loads six CSV sources, creates typed and cleaned layers, measures data quality before and after cleaning, and builds annual consumption targets.
 
-## Project structure
+## Pipeline
 
-```text
-data/              Source CSV files (s1, s2, s3, s4)
-src/               Database, loading, and inspection Python scripts
-sql/create/        Raw, stage, clean, and target table definitions
-sql/clean/         Cleaning and normalization SQL
-sql/factors/       Quality metric SQL files
-sql/inspect/       Inspection queries
-airflow/dags/      Airflow pipelines
-docker-compose.yml PostgreSQL and Airflow services
-```
+The orchestrator (`0_orchestrator`) runs independent DAGs in parallel and waits where dependencies require it:
 
-## Configuration
+1. `1a` creates and seeds the quality metamodel while `1b` loads raw data and prepares stage tables.
+2. `2a` to `2e` measure raw quality by factor; `2f` stores the baseline measurements.
+3. `3` cleans the data.
+4. `4a` builds target tables while `4b` to `4e` measure clean quality; `4f` runs final diagnostics after those measures finish.
 
-Copy `.env.example` to `.env` and set the PostgreSQL values:
+The inspected run stored 48 pre-clean measurements (45 scored measurements and 3 diagnostics) and 45 post-clean measurements. The 45 scored measurements are compared across both phases.
 
-```env
-POSTGRES_HOST=localhost
-POSTGRES_PORT=5432
-POSTGRES_DB=data_quality
-POSTGRES_USER=
-POSTGRES_PASSWORD=
-```
+## Repository layout
 
-## Run the project with Docker
+- `airflow/dags/`: orchestration, ingestion, quality, cleaning, target, and diagnostic DAGs.
+- `data/s1/` to `data/s4/`: the six source CSV files.
+- `sql/create/`: raw, stage, clean, target, and metamodel schemas, plus shared quality helpers.
+- `sql/clean/`: data cleaning transformations.
+- `sql/factors/`: one explicit SQL query per metric, source object, and raw or clean layer.
+- `sql/relationships/` and `sql/diagnostics/`: relationship, review, comparison, and measurement queries.
+- `sql/seed/`: metamodel definitions and cleaning proposals.
+- `sql/inspect/` and `src/`: inspection queries and Python commands.
+- `rapport.md`: project report.
 
-From the repository root:
+## Setup and run
 
-```powershell
-docker compose up -d
-docker compose ps
-```
+1. Copy `.env.example` to `.env`. Set the PostgreSQL database name, user, password, and host port. Use `localhost` for `POSTGRES_HOST` when running inspection commands from your computer.
+2. Start PostgreSQL and Airflow:
 
-Airflow is available at <http://localhost:8080>. The PostgreSQL service is
-available on the port configured by `POSTGRES_PORT`.
+   ```bash
+   docker compose up -d
+   ```
 
-The Airflow connection used by all DAGs is `postgres_quality`. Docker creates
-this connection automatically from the PostgreSQL variables in `.env`.
+3. Open Airflow at <http://localhost:8080>, unpause the DAGs if needed, and trigger `0_orchestrator`.
 
-Run the pipelines in this order:
+To stop the services while retaining database data:
 
-1. `load_raw_and_stage_data`
-2. `clean_stage_data`
-3. `build_target_tables`
-4. The quality DAGs, such as `quality_completeness`,
-   `quality_conformity`, `quality_heterogeneity`, `quality_duplicates`, and
-   `quality_consistency`
-
-Each DAG is manual (`schedule=None`). Trigger it from the Airflow UI. The
-cleaning and target DAGs are repeatable: they recreate or truncate their
-managed tables before inserting data.
-
-To stop the services:
-
-```powershell
+```bash
 docker compose down
 ```
 
-To stop them and delete the PostgreSQL volume:
+To reset the database and delete all stored data:
 
-```powershell
+```bash
 docker compose down -v
+docker compose up -d
 ```
 
-## Run inspection scripts
+## Inspect data
 
-Install the local Python dependencies in a virtual environment:
+Install the Python dependencies to run inspection commands from the host:
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+```bash
 python -m pip install -r requirements.txt
 ```
 
-Run an inspection script from the repository root:
+Examples:
 
-```powershell
-python src\inspect_raw.py
-python src\inspect_stage.py
-python src\inspect_clean.py
-python src\inspect_target.py
-python src\inspect_completeness.py
-python src\inspect_conformity.py
-python src\inspect_heterogeneity.py
-python src\inspect_duplicates.py
-python src\inspect_consistency.py
+```bash
+python src/inspect_raw.py
+python src/inspect_stage.py
+python src/inspect_clean.py
+python src/inspect_target.py
+python src/inspect_metamodel.py
 ```
 
-The inspection scripts read their SQL from `sql/inspect/`, print aligned
-results, and close the database connection when finished.
+Other commands inspect completeness, coherence, accuracy, relationships, and diagnostics. The scripts read connection settings from `.env`. Add `--full-details` to `inspect_metamodel.py` to print measurement details.
 
-## Add a quality factor or metric
+## Modify the pipeline
 
-1. Create a directory under the appropriate factor category:
+- **Add a metric:** create separate queries under `sql/factors/<factor>/<raw|clean>/<metric>/`, add them to the matching DAGs, then update the result adapters and inspection query.
+- **Add a cleaning step:** add SQL under `sql/clean/`, define needed clean tables in `sql/create/4-clean.sql`, then add the task and dependencies in `airflow/dags/3-cleaning.py`.
+- **Add a DAG:** create it under `airflow/dags/` and add its trigger and dependencies in `airflow/dags/0-orchestrator.py`.
 
-   ```text
-   sql/factors/<category>/<metric_name>/
-   ```
-
-2. Add one SQL file per required source or metric query. Metric SQL should
-   create or replace a view in the `quality` schema and should not contain
-   Python code. Use `CREATE SCHEMA IF NOT EXISTS quality` when the SQL can be
-   run independently.
-
-3. Add each file to the corresponding DAG list. For example, in
-   `airflow/dags/completeness.py` add a tuple containing the metric folder and
-   SQL object name:
-
-   ```python
-   ("metric4_new_metric", "s1_population"),
-   ```
-
-   The DAG then executes:
-
-   ```text
-   sql/factors/completeness/metric4_new_metric/s1_population.sql
-   ```
-
-4. Add the metric queries to an inspection file under `sql/inspect/`, and add
-   that inspection file to the matching `src/inspect_*.py` script if a new
-   inspection script is needed.
-
-5. Trigger the quality DAG and run the inspection script to verify the view
-   and its result.
-
-Keep metric names, SQL file names, and Airflow `task_id` values unique.
-
-## Add a cleaning step
-
-1. Add a numbered SQL file under `sql/clean/`, for example:
-
-   ```text
-   sql/clean/6-new-normalization.sql
-   ```
-
-2. Put all cleaning logic in that SQL file. Use the `clean` tables as the
-   output layer, preserve source values where possible, and document
-   deterministic imputations or unit conversions in SQL comments.
-
-3. Add a `SQLExecuteQueryOperator` to
-   `airflow/dags/cleaning.py`:
-
-   ```python
-   clean_new_data = SQLExecuteQueryOperator(
-       task_id="clean_new_data",
-       conn_id=POSTGRES_CONNECTION_ID,
-       sql="clean/6-new-normalization.sql",
-   )
-   ```
-
-4. Add the correct dependencies. A task must run after every table it reads
-   has been created or cleaned. For example:
-
-   ```python
-   clean_consumption >> clean_new_data
-   clean_new_data >> clean_mappings
-   ```
-
-5. If the step needs a new table, define it in `sql/create/4-clean.sql`
-   before the cleaning task runs, and add it to `sql/inspect/clean.sql`.
-
-Do not mix SQL transformations into Python DAG code. The DAG should only
-orchestrate SQL files and declare dependencies.
-
-## Add a DAG pipeline
-
-Create a Python file under `airflow/dags/`. A SQL-based pipeline normally uses
-this pattern:
-
-```python
-from datetime import datetime
-
-from airflow import DAG
-from airflow.providers.common.sql.operators.sql import (
-    SQLExecuteQueryOperator,
-)
-
-
-with DAG(
-    dag_id="my_pipeline",
-    start_date=datetime(2026, 11, 1),
-    schedule=None,
-    catchup=False,
-    template_searchpath=["/opt/project/sql"],
-    tags=["quality"],
-) as dag:
-    run_sql = SQLExecuteQueryOperator(
-        task_id="run_sql",
-        conn_id="postgres_quality",
-        sql="path/to/file.sql",
-    )
-```
-
-Use `/opt/project/sql` paths inside Airflow because Docker mounts the local
-`sql/` directory there. Add explicit dependencies with `>>`, keep tasks
-idempotent, and use the existing `postgres_quality` connection.
-
-Validate a new DAG before triggering it:
-
-```powershell
-python -m py_compile airflow\dags\my_pipeline.py
-git diff --check
-```
-
-## Target tables
-
-`build_target_tables` creates:
-
-- `target.consommation_iris_paris`
-- `target.consommation_iris_evry`
-- `target.consommation_csp`
-
-The target SQL normalizes IRIS identifiers with `LOWER(TRIM(...))` and
-calculates annual consumption as `AVG(nb_kw_jour) * 365`.
+Airflow DAGs use the `postgres_quality` connection configured by Docker Compose and read SQL from `/opt/project/sql`.
