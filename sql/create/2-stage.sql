@@ -3,6 +3,8 @@ CREATE SCHEMA IF NOT EXISTS stage;
 
 DROP TABLE IF EXISTS stage.population_paris CASCADE;
 DROP TABLE IF EXISTS stage.population_evry CASCADE;
+DROP TABLE IF EXISTS stage.population_consommation_candidates_paris CASCADE;
+DROP TABLE IF EXISTS stage.population_consommation_candidates_evry CASCADE;
 DROP TABLE IF EXISTS stage.consommation_iris_paris CASCADE;
 DROP TABLE IF EXISTS stage.consommation_iris_evry CASCADE;
 DROP TABLE IF EXISTS stage.consommation_paris CASCADE;
@@ -81,6 +83,22 @@ CREATE TABLE stage.population_evry (
     CONSTRAINT fk_population_evry_consommation
         FOREIGN KEY (id_adr)
         REFERENCES stage.consommation_evry (id_adr)
+);
+
+CREATE TABLE stage.population_consommation_candidates_paris (
+    id_personne text NOT NULL
+        REFERENCES stage.population_paris (id_personne),
+    id_adr text NOT NULL
+        REFERENCES stage.consommation_paris (id_adr),
+    PRIMARY KEY (id_personne, id_adr)
+);
+
+CREATE TABLE stage.population_consommation_candidates_evry (
+    id_personne text NOT NULL
+        REFERENCES stage.population_evry (id_personne),
+    id_adr text NOT NULL
+        REFERENCES stage.consommation_evry (id_adr),
+    PRIMARY KEY (id_personne, id_adr)
 );
 
 
