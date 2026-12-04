@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_scale_difference_s1_vs_s2_consumption AS
 WITH values_by_source AS (
     SELECT

@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_duplicate_detection AS
 SELECT
     'raw.consommation_paris (exact rows)' AS check_target,

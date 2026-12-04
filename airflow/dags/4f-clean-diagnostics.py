@@ -16,12 +16,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=["diagnostic", "non-scoring"],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
     calculate_source_scale = SQLExecuteQueryOperator(
         task_id="s1_vs_s2_consumption_scale",
         conn_id=POSTGRES_CONNECTION_ID,
@@ -58,7 +52,6 @@ with DAG(
         sql="diagnostics/store_measurements_after_clean.sql",
     )
 
-    create_quality_schema >> [calculate_source_scale, review_person_matches]
     review_person_matches >> detect_duplicates
     calculate_source_scale >> before_after_quality
     [before_after_quality, detect_duplicates, review_person_matches] >> build_after_clean_metric_results

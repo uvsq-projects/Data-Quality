@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_clean_relation_consumption_iris_s2 AS
 WITH candidate_counts AS (
     SELECT

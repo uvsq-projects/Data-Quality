@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_person_match_review AS
 WITH reviewed(last_name, first_name, match_status, survivor_source, decision_note) AS (
     VALUES

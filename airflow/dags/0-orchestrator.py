@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from airflow import DAG
 from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
@@ -13,6 +13,7 @@ def trigger_pipeline_dag(task_id: str, target_dag_id: str) -> TriggerDagRunOpera
         trigger_dag_id=target_dag_id,
         conf={"pipeline_run_id": "{{ dag_run.conf.get('pipeline_run_id', run_id) }}"},
         wait_for_completion=True,
+        execution_timeout=timedelta(minutes=30),
         poke_interval=5,
         allowed_states=["success"],
         failed_states=["failed"],
