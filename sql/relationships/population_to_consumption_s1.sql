@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_relation_population_consumption_s1 AS
 WITH population_rows AS (
     SELECT

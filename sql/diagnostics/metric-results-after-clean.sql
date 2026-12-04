@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_metric_results AS
 SELECT 'completeness.attribute'::text AS metric_key, 'clean.population_paris'::text AS object_key,
        sum(NULLIF(to_jsonb(q)->>'non_null_values', '')::numeric) / NULLIF(sum(NULLIF(to_jsonb(q)->>'total_rows', '')::numeric), 0) AS value,

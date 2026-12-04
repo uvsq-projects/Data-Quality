@@ -17,12 +17,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=['quality', 'completeness'],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
     with TaskGroup(group_id="attribute") as attribute_metrics:
         SQLExecuteQueryOperator(
             task_id='clean_attribute_s1_population',
@@ -140,5 +134,3 @@ with DAG(
             conn_id=POSTGRES_CONNECTION_ID,
             sql='factors/completeness/clean/key/s4_iris.sql',
         )
-
-    create_quality_schema >> [attribute_metrics, density_metrics, relation_metrics, key_metrics]

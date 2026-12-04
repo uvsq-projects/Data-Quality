@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_relation_consumption_iris_s1 AS
 WITH consumption_rows AS (
     SELECT

@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS quality;
-
 CREATE OR REPLACE VIEW quality.v_before_after_quality AS
 SELECT
     'S2 consumption completeness' AS metric_name,

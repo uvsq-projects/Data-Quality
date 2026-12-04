@@ -17,12 +17,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=["quality", "baseline", "diagnostics", "raw"],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
     calculate_source_scale = SQLExecuteQueryOperator(
         task_id="s1_vs_s2_consumption_scale",
         conn_id=POSTGRES_CONNECTION_ID,
@@ -41,5 +35,3 @@ with DAG(
             sql="diagnostics/duplicate_detection.sql",
         )
         review_person_matches >> detect_duplicates
-
-    create_quality_schema >> [calculate_source_scale, person_match_diagnostics]

@@ -27,13 +27,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=["quality", "baseline", "relationships", "raw"],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
-    relationship_groups = []
     for group_id, checks in RELATIONSHIP_SQL_FILES.items():
         with TaskGroup(group_id=group_id) as relationship_group:
             for city, sql_file in checks:
@@ -42,6 +35,3 @@ with DAG(
                     conn_id=POSTGRES_CONNECTION_ID,
                     sql=sql_file,
                 )
-        relationship_groups.append(relationship_group)
-
-    create_quality_schema >> relationship_groups

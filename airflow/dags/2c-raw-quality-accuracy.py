@@ -17,12 +17,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=['quality', 'baseline', 'accuracy', 'raw'],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
     with TaskGroup(group_id="postal_city") as postal_city_metrics:
         SQLExecuteQueryOperator(
             task_id='accuracy_s1_postal_city',
@@ -34,5 +28,3 @@ with DAG(
             conn_id=POSTGRES_CONNECTION_ID,
             sql='factors/accuracy/raw/postal_city/s2_postal_city.sql',
         )
-
-    create_quality_schema >> [postal_city_metrics]

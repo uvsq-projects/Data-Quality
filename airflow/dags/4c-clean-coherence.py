@@ -17,19 +17,6 @@ with DAG(
     template_searchpath=["/opt/project/sql"],
     tags=['quality', 'coherence'],
 ) as dag:
-    create_quality_schema = SQLExecuteQueryOperator(
-        task_id="create_quality_schema",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="CREATE SCHEMA IF NOT EXISTS quality;",
-    )
-
-    create_quality_helpers = SQLExecuteQueryOperator(
-        task_id="create_quality_helpers",
-        conn_id=POSTGRES_CONNECTION_ID,
-        sql="create/7-quality-helpers.sql",
-    )
-    create_quality_schema >> create_quality_helpers
-
     with TaskGroup(group_id="format") as format_metrics:
         SQLExecuteQueryOperator(
             task_id='clean_format_s1_consumption_code_postal',
@@ -124,5 +111,3 @@ with DAG(
             conn_id=POSTGRES_CONNECTION_ID,
             sql='factors/coherence/clean/uniqueness/s4_iris_composite.sql',
         )
-
-    create_quality_helpers >> [format_metrics, numeric_metrics, positive_metrics, salary_order_metrics, uniqueness_metrics]
